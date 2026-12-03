@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: auth-service, namespace: semana14}
+spec:
+ replicas: 2
+ strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+ selector: {matchLabels: {app: auth-service}}
+ template:
+  metadata: {labels: {app: auth-service}}
+  spec:
+   containers:
+   - name: app
+     image: semana14/auth-service:latest
+     imagePullPolicy: IfNotPresent
+     command: [gunicorn, 'config.wsgi:application', --bind, '0.0.0.0:8000', --workers, '2']
+     env: [{name: DB_HOST, value: auth-db},{name: DB_NAME, value: authdb},{name: POSTGRES_USER, valueFrom: {configMapKeyRef: {name: services-config, key: POSTGRES_USER}}},{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: services-secret, key: POSTGRES_PASSWORD}}},{name: DJANGO_SECRET_KEY, valueFrom: {secretKeyRef: {name: services-secret, key: DJANGO_SECRET_KEY}}},{name: JWT_SECRET, valueFrom: {secretKeyRef: {name: services-secret, key: JWT_SECRET}}}]
+     ports: [{containerPort: 8000}]
+     resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+     readinessProbe: {httpGet: {path: /health/ready/, port: 8000}, initialDelaySeconds: 10, periodSeconds: 5}
+     livenessProbe: {httpGet: {path: /health/live/, port: 8000}, initialDelaySeconds: 20, periodSeconds: 10}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: auth-service, namespace: semana14}
+spec: {selector: {app: auth-service}, ports: [{port: 80, targetPort: 8000}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: catalog-service, namespace: semana14}
+spec:
+ replicas: 2
+ strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+ selector: {matchLabels: {app: catalog-service}}
+ template:
+  metadata: {labels: {app: catalog-service}}
+  spec:
+   containers:
+   - name: app
+     image: semana14/catalog-service:latest
+     imagePullPolicy: IfNotPresent
+     command: [gunicorn, 'config.wsgi:application', --bind, '0.0.0.0:8000', --workers, '2']
+     env: [{name: DB_HOST, value: catalog-db},{name: DB_NAME, value: catalogdb},{name: AUTH_SERVICE_URL, value: http://auth-service},{name: POSTGRES_USER, valueFrom: {configMapKeyRef: {name: services-config, key: POSTGRES_USER}}},{name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: services-secret, key: POSTGRES_PASSWORD}}},{name: DJANGO_SECRET_KEY, valueFrom: {secretKeyRef: {name: services-secret, key: DJANGO_SECRET_KEY}}}]
+     ports: [{containerPort: 8000}]
+     resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+     readinessProbe: {httpGet: {path: /health/ready/, port: 8000}, initialDelaySeconds: 10, periodSeconds: 5}
+     livenessProbe: {httpGet: {path: /health/live/, port: 8000}, initialDelaySeconds: 20, periodSeconds: 10}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: catalog-service, namespace: semana14}
+spec: {selector: {app: catalog-service}, ports: [{port: 80, targetPort: 8000}]}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: services-ingress, namespace: semana14}
+spec:
+ ingressClassName: nginx
+ rules:
+ - host: auth.localtest.me
+   http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: auth-service, port: {number: 80}}}}]}
+ - host: catalog.localtest.me
+   http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: catalog-service, port: {number: 80}}}}]}
+
+
+

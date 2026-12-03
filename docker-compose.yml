@@ -1,0 +1,39 @@
+services:
+  auth-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME:-authdb}
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-db-password}
+    volumes: [auth_data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"], interval: 5s, timeout: 3s, retries: 10 }
+  catalog-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${CATALOG_DB_NAME:-catalogdb}
+      POSTGRES_USER: ${POSTGRES_USER:-appuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-db-password}
+    volumes: [catalog_data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"], interval: 5s, timeout: 3s, retries: 10 }
+  auth-service:
+    build: ./auth-service
+    env_file: .env
+    environment:
+      DB_HOST: auth-db
+      DB_NAME: ${AUTH_DB_NAME:-authdb}
+      SERVICE_PORT: 8000
+    ports: ["8001:8000"]
+    depends_on: { auth-db: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live/')"], interval: 15s, timeout: 4s, retries: 4 }
+  catalog-service:
+    build: ./catalog-service
+    env_file: .env
+    environment:
+      DB_HOST: catalog-db
+      DB_NAME: ${CATALOG_DB_NAME:-catalogdb}
+      AUTH_SERVICE_URL: http://auth-service:8000
+      SERVICE_PORT: 8000
+    ports: ["8002:8000"]
+    depends_on: { catalog-db: { condition: service_healthy }, auth-service: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live/')"], interval: 15s, timeout: 4s, retries: 4 }
+volumes: { auth_data: {}, catalog_data: {} }

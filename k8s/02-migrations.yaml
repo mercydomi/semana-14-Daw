@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: catalog-migrate, namespace: semana14}
+spec:
+ template:
+  spec:
+   restartPolicy: OnFailure
+   containers:
+   - name: migrate
+     image: semana14/catalog-service:latest
+     imagePullPolicy: IfNotPresent
+     command: [python, manage.py, migrate, --noinput]
+     envFrom: [{configMapRef: {name: services-config}}, {secretRef: {name: services-secret}}]
+     env: [{name: DB_HOST, value: catalog-db}, {name: DB_NAME, value: catalogdb}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: auth-migrate, namespace: semana14}
+spec:
+ template:
+  spec:
+   restartPolicy: OnFailure
+   containers:
+   - name: migrate
+     image: semana14/auth-service:latest
+     imagePullPolicy: IfNotPresent
+     command: [python, manage.py, migrate, --noinput]
+     envFrom: [{configMapRef: {name: services-config}}, {secretRef: {name: services-secret}}]
+     env: [{name: DB_HOST, value: auth-db}, {name: DB_NAME, value: authdb}]

@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+evidencias/*.png
+evidencias/*.log
+postgres-data/
+*.sqlite3
+*.zip
